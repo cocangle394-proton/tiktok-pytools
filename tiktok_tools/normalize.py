@@ -31,7 +31,13 @@ def _first_str(*values):
 
 
 def _stats(raw):
-    """Ưu tiên statsV2 (số chính xác) rồi mới statistics (số làm tròn)."""
+    """Ưu tiên statsV2 (số chính xác) rồi mới statistics (số làm tròn).
+
+    Hỗ trợ cả Douyin snake_case: statistics có thể là
+    {play_count, digg_count, comment_count, share_count, collect_count}
+    (xem deep-dive E §22 / deep-dive A §8: Douyin dùng snake_case,
+    TikTok dùng camelCase). Cả hai đều về cùng format chuẩn của tool.
+    """
     stats = raw.get("statistics") or {}
     v2 = raw.get("statisticsV2") or raw.get("statsV2") or {}
     # statsV2 trong dữ liệu thật có thể là dict {playCount: ...} hoặc
@@ -48,11 +54,12 @@ def _stats(raw):
         return 0
 
     return {
-        "views": pick("playCount", "playCount"),
-        "likes": pick("diggCount", "diggCount"),
-        "comments": pick("commentCount", "commentCount"),
-        "shares": pick("shareCount", "shareCount"),
-        "saves": pick("collectCount", "collectCount", "bookmarkCount"),
+        "views": pick("playCount", "playCount", "play_count"),
+        "likes": pick("diggCount", "diggCount", "digg_count"),
+        "comments": pick("commentCount", "commentCount", "comment_count"),
+        "shares": pick("shareCount", "shareCount", "share_count"),
+        "saves": pick("collectCount", "collectCount", "collect_count",
+                      "bookmarkCount"),
     }
 
 
@@ -108,13 +115,36 @@ def _products_and_anchors(raw):
     return products, anchors
 
 
+def _detect_platform(raw):
+    """TikTok hay Douyin? Douyin nhận diện qua aweme_id / music_info /
+    statistics snake_case (deep-dive E §22, A §8). Mặc định tiktok."""
+    if not isinstance(raw, dict):
+        return "tiktok"
+    if raw.get("aweme_id") or raw.get("music_info") is not None:
+        return "douyin"
+    stats = raw.get("statistics") or {}
+    if isinstance(stats, dict) and any(
+            k in stats for k in ("play_count", "digg_count", "comment_count",
+                                 "share_count", "collect_count")):
+        return "douyin"
+    return "tiktok"
+
+
 def normalize_aweme(raw):
-    """Chuẩn hóa một dict aweme thô -> dict chuẩn của tool này."""
+    """Chuẩn hóa một dict aweme thô -> dict chuẩn của tool này.
+
+    Nhận cả TikTok (camelCase: id, statistics.playCount, author.uniqueId,
+    music.id, duration tính bằng giây) và Douyin (snake_case: aweme_id,
+    statistics.play_count, author.unique_id, music_info.id_str, duration
+    tính bằng mili-giây -> chia 1000). Cả hai về cùng format chuẩn:
+    videoId / stats / author.username / music.id / duration (giây).
+    """
     if not isinstance(raw, dict):
         raise TypeError("aweme phải là dict")
+    platform = _detect_platform(raw)
     video = raw.get("video") or {}
     author = raw.get("author") or {}
-    music = raw.get("music") or {}
+    music = raw.get("music") or raw.get("music_info") or {}
 
     play_urls = []
     for src in (video.get("playAddr"), video.get("play_addr"),
@@ -136,14 +166,24 @@ def normalize_aweme(raw):
         if cover:
             break
 
-    created_ms = _num(raw.get("createTime"), 0)
+    created_ms = _num(raw.get("createTime"), _num(raw.get("create_time"), 0))
     if created_ms and created_ms < 10**12:  # giây -> ms
         created_ms *= 1000
     stats = _stats(raw)
     products, anchors = _products_and_anchors(raw)
 
+    duration = _num(video.get("duration"), _num(raw.get("duration")))
+    if platform == "douyin" and duration:
+        # Douyin duration tính bằng ms (deep-dive A §8), TikTok bằng giây.
+        duration = round(duration / 1000)
+
     subtitles = []
-    for s in raw.get("subtitles") or video.get("subtitle") or []:
+    subtitle_src = raw.get("subtitles") or raw.get("subtitleInfos") or \
+        raw.get("subtitle_infos") or video.get("subtitle") or []
+    cla = video.get("cla_info") or raw.get("cla_info") or {}
+    if isinstance(cla, dict) and cla.get("caption_infos"):
+        subtitle_src = subtitle_src or cla.get("caption_infos")
+    for s in subtitle_src:
         if isinstance(s, dict):
             subtitles.append({
                 "language": s.get("language") or s.get("lang") or "",
@@ -154,23 +194,26 @@ def normalize_aweme(raw):
             subtitles.append({"language": "", "url": s, "format": ""})
 
     hashtags = []
-    for tag in raw.get("textExtra") or []:
+    for tag in raw.get("textExtra") or raw.get("text_extra") or []:
         if isinstance(tag, dict) and tag.get("hashtagName"):
             hashtags.append(tag["hashtagName"])
 
-    is_shop = bool(raw.get("isECVideo") or raw.get("isShop") or
+    is_shop = bool(raw.get("isECVideo") or raw.get("is_ec_video") or
+                   raw.get("isShop") or
                    any(a.get("type") in (33, 35, "33", "35") for a in anchors))
     return {
         "videoId": str(raw.get("id") or raw.get("aweme_id") or raw.get("videoId") or ""),
-        "platform": "tiktok",
+        "platform": platform,
         "caption": (raw.get("desc") or raw.get("caption") or "")[:CAPTION_LIMIT],
-        "duration": _num(video.get("duration"), _num(raw.get("duration"))),
+        "duration": duration,
         "createdAt": created_ms,
         "createdAtIso": (datetime.fromtimestamp(created_ms / 1000, tz=timezone.utc).isoformat()
                          if created_ms else ""),
         "author": {
-            "id": str(author.get("id") or author.get("authorId") or ""),
+            "id": str(author.get("id") or author.get("uid") or
+                      author.get("authorId") or ""),
             "username": _first_str(author.get("uniqueId"), author.get("unique_id"),
+                                   author.get("short_id"), author.get("sec_uid"),
                                    author.get("username")),
             "name": _first_str(author.get("nickname"), author.get("name")),
             "followers": _num(author.get("followerCount"), _num(author.get("followers"))),
@@ -179,7 +222,7 @@ def normalize_aweme(raw):
         "playUrls": play_urls,
         "cover": cover,
         "music": {
-            "id": str(music.get("id") or ""),
+            "id": str(music.get("id") or music.get("id_str") or ""),
             "title": _first_str(music.get("title")),
             "author": _first_str(music.get("author")),
         },
@@ -189,7 +232,8 @@ def normalize_aweme(raw):
         "anchors": anchors,
         "shop": is_shop,
         "ad": bool(raw.get("isAd") or raw.get("is_ad") or raw.get("ad")),
-        "pinned": bool(raw.get("isTop") or raw.get("pinned")),
+        "pinned": bool(raw.get("isTop") or raw.get("is_top") or
+                       raw.get("pinned") or raw.get("is_pinned")),
     }
 
 

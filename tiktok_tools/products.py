@@ -7,7 +7,14 @@
   surging(5)/hot(4)/warm(3)/up(2)/flat(1)/down(0).
   crowd: few/some/many. Avoid: declining/crowded/spike/concentrated.
   Niche theo mùa: tet/noel.
-- Product numbers: tốc độ bán cần >=2 snapshot (lần đầu chỉ Measuring).
+- Product numbers: tốc độ bán cần >=2 snapshot, dùng snapshot ĐẦU -> CUỐI,
+  span >= 24h mới tính (dưới 24h thì Measuring); số đã bán dạng khoảng
+  low/high (qua parse_text.sold_count); tốc độ + thu nhập/ngày trả khoảng
+  low/high; breakeven làm tròn LÊN (ceil, số nguyên).
+- Product table: 1 video chỉ tính cho 1 sản phẩm (sản phẩm hợp lệ đầu tiên),
+  productId phải khớp regex 10-25 chữ số (id rỗng/không hợp lệ bị bỏ qua).
+- Sort: giá trị thiếu (None) xếp cuối, hòa nhau giữ thứ tự gốc (ổn định).
+- Filter rising_only dựa trên rising(), không phải standout().
 - Grid analytics: bảng video 23 cột (free 14 + Pro 9 — trong tool local
   này mọi cột đều dùng được, không có gói trả phí), bảng sản phẩm, sort,
   filter, heatmap giờ đăng, lift hashtag/sound, by upload date tối đa 120.
@@ -17,12 +24,16 @@
 from __future__ import annotations
 
 import csv
+import math
+import re
 import statistics
 import time
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
 
-from .scoring import engagement_rate, median, standout, unusual, velocity
+from .parse_text import parse_price, sold_count
+from .scoring import (engagement_rate, median, rising, standout, unusual,
+                      velocity)
 
 # 23 cột grid: 14 cột đầu (free ở gốc) + 9 cột sau (Pro ở gốc).
 # Tool này local-only, không gating — mọi cột đều dùng được.
@@ -40,12 +51,38 @@ SORT_KEYS = ["upload date", "duration", "views", "likes", "comments",
              "shares", "saves", "velocity", "standout"]
 
 
+_PRODUCT_ID_RE = re.compile(r"^\d{10,25}$")
+
+
+def valid_product_id(pid):
+    """productId hợp lệ = chuỗi 10-25 chữ số (khớp tpt-grid-products.js)."""
+    return isinstance(pid, str) and bool(_PRODUCT_ID_RE.match(pid))
+
+
+def _video_url(v):
+    return (f"https://www.tiktok.com/@{v.get('author', {}).get('username', '')}"
+            f"/video/{v.get('videoId', '')}")
+
+
 def group_videos_by_product(videos):
+    """Gom video theo sản phẩm — 1 video chỉ tính cho 1 sản phẩm.
+
+    Quy tắc (khớp tpt-grid-products.js aggregate): lấy sản phẩm ĐẦU TIÊN
+    trong danh sách products của video mà có productId hợp lệ
+    (/^\\d{10,25}$/); video không có productId hợp lệ nào thì không tính
+    vào bảng; id rỗng / không khớp regex bị bỏ qua.
+    """
     grouped = defaultdict(list)
     for v in videos or []:
+        pid = None
         for p in v.get("products") or []:
-            pid = p.get("productId") or p.get("title") or "unknown"
-            grouped[pid].append(v)
+            cand = p.get("productId") if isinstance(p, dict) else None
+            if valid_product_id(cand):
+                pid = cand
+                break
+        if pid is None:
+            continue
+        grouped[pid].append(v)
     return dict(grouped)
 
 
@@ -143,31 +180,86 @@ def hunter_rank(products, videos_by_product, **kw):
         pid = p.get("id") or p.get("productId") or ""
         scored = score_hot_product(p, videos_by_product.get(pid, []), **kw)
         level_pts = {"rising-fast": 15, "rising": 8, "spotted": 0}[scored["level"]]
-        import math
         score = scored["heat"] * 20 + level_pts + (math.log10(scored["median_views"] + 1) * 5
                                                     if scored["median_views"] else 0)
         scored["score"] = round(score, 1)
         ranked.append(scored)
-    ranked.sort(key=lambda x: -x["score"])
+    # Sort ổn định: điểm giảm dần, hòa nhau giữ thứ tự gốc (index).
+    ranked = [r for _, r in sorted(enumerate(ranked),
+                                   key=lambda t: (-t[1]["score"], t[0]))]
     for i, r in enumerate(ranked, 1):
         r["rank"] = i
     return ranked
 
 
+def _coerce_price(value):
+    """Giá về số: số giữ nguyên; chuỗi thì parse qua parse_price ("189k",
+    "189.000₫"...). Không parse được -> 0."""
+    if isinstance(value, bool):
+        return 0.0
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, str):
+        parsed = parse_price(value)
+        return float(parsed["value"]) if parsed else 0.0
+    return 0.0
+
+
+def _coerce_rate(value):
+    """Tỉ lệ hoa hồng của TOOL tính bằng PHẦN TRĂM (vd 12 = 12%) — khác với
+    rate dạng phân số 0-1 bên trong TPTMetrics.commission của extension.
+    Chuỗi "12%" cũng nhận."""
+    if isinstance(value, bool):
+        return 0.0
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, str):
+        try:
+            return float(value.strip().rstrip("%"))
+        except ValueError:
+            return 0.0
+    return 0.0
+
+
 def product_numbers(product, snapshots):
-    """Tốc độ bán từ 2 snapshot trở lên. Lần đầu chỉ Measuring."""
-    snaps = sorted([s for s in snapshots or [] if s.get("sold") is not None],
-                   key=lambda x: x.get("taken_at", 0))
-    price = product.get("priceMin") or product.get("price") or 0
-    rate = product.get("commissionRate") or 0
+    """Tốc độ bán + hoa hồng từ snapshot (khớp TPTMetrics.ordersPerDay /
+    commission, chỉ khác: rate của tool tính bằng phần trăm).
+
+    - Cần >= 2 snapshot có số đã bán; dùng snapshot ĐẦU -> CUỐI (không phải
+      2 cái cuối); khoảng thời gian phải >= 24h, nhỏ hơn thì trả
+      freshness="measuring" và tốc độ = None (đang đo, chưa đủ dữ liệu).
+    - Số đã bán lưu dạng khoảng {low, high, precision} (qua sold_count):
+      exact+exact -> delta chính xác; còn lại low = max(0, last.low -
+      first.high), high = last.high - first.low (None nếu thiếu high).
+      Số đã bán GIẢM (high < 0 / delta exact < 0) -> tốc độ None + cảnh báo.
+    - Trả tốc độ bán + thu nhập/ngày dạng khoảng low/high; các field scalar
+      cũ (sales_per_day / sales_per_hour / max_income_per_day) giữ lại để
+      tương thích, lấy theo đầu LOW của khoảng (exact thì low == high).
+    - breakeven_sample = ceil(samplePrice/perOrder - 1e-9), số nguyên.
+    """
+    raw_snaps = sorted([s for s in snapshots or []
+                        if s.get("sold") is not None],
+                       key=lambda x: x.get("taken_at", 0))
+    snaps = []
+    for s in raw_snaps:
+        sold = sold_count(s.get("sold"))
+        if sold is not None and isinstance(s.get("taken_at"), (int, float)):
+            snaps.append({"taken_at": s["taken_at"], "sold": sold})
+    price = _coerce_price(product.get("priceMin") or product.get("price") or 0)
+    rate = _coerce_rate(product.get("commissionRate") or 0)
     per_order = price * rate / 100.0 if price and rate else 0.0
-    sample_price = product.get("samplePrice") or price
+    sample_price = _coerce_price(product.get("samplePrice") or price)
+    breakeven = None
+    if per_order and sample_price:
+        breakeven = max(0, math.ceil(sample_price / per_order - 1e-9))
     result = {
         "commission_per_order": round(per_order, 0),
-        "breakeven_sample": round(sample_price / per_order, 1) if per_order else None,
+        "breakeven_sample": breakeven,
         "freshness": "measuring",
         "sales_per_hour": None, "sales_per_day": None,
         "max_income_per_day": None,
+        "orders_per_day": None, "income_per_day": None,
+        "span_days": None,
         "warnings": [],
         "note": ("Thu nhập/ngày tối đa là trần thị trường "
                  "(hoa hồng/đơn × số đơn/ngày), không phải thu nhập riêng."),
@@ -175,21 +267,47 @@ def product_numbers(product, snapshots):
     if len(snaps) < 2:
         result["freshness"] = "measuring" if len(snaps) == 1 else "pending"
         return result
-    a, b = snaps[-2], snaps[-1]
-    dt_h = max((b["taken_at"] - a["taken_at"]) / 3600.0, 1e-6)
-    dsold = (b.get("sold") or 0) - (a.get("sold") or 0)
-    if dsold < 0:
+    first, last = snaps[0], snaps[-1]
+    span_s = last["taken_at"] - first["taken_at"]
+    span_days = span_s / 86400.0
+    result["span_days"] = round(span_days, 2)
+    if span_s < 86400:
+        # Dưới 24h: chưa đủ dữ liệu tính tốc độ bán/ngày (đang đo).
+        result["freshness"] = "measuring"
+        result["note"] += (" Cần snapshot cách nhau >= 24h mới tính tốc độ bán.")
+        return result
+    f_sold, l_sold = first["sold"], last["sold"]
+    if (f_sold["precision"] == "exact" and l_sold["precision"] == "exact"):
+        delta_low = delta_high = l_sold["value"] - f_sold["value"]
+    else:
+        delta_low = max(0, (l_sold["low"] or 0) - (f_sold["high"] or 0)) \
+            if l_sold["low"] is not None and f_sold["high"] is not None else 0
+        delta_high = (l_sold["high"] - f_sold["low"]) \
+            if l_sold["high"] is not None and f_sold["low"] is not None else None
+    if delta_high is not None and delta_high < 0:
         result["warnings"].append("số đã bán giảm so với lần đọc trước (unusual)")
-    per_hour = dsold / dt_h
-    per_day = per_hour * 24
-    age_h = (time.time() - b["taken_at"]) / 3600.0
+        result["freshness"] = _freshness(last["taken_at"])
+        return result
+    low_per_day = round(delta_low / span_days, 1)
+    high_per_day = round(delta_high / span_days, 1) if delta_high is not None else None
     result.update({
-        "sales_per_hour": round(per_hour, 2),
-        "sales_per_day": round(per_day, 1),
-        "max_income_per_day": round(per_order * per_day, 0),
-        "freshness": "stale" if age_h > 24 else "deferred" if age_h > 6 else "ok",
+        "orders_per_day": {"low": low_per_day, "high": high_per_day,
+                           "days": round(span_days, 2)},
+        "sales_per_day": low_per_day,
+        "sales_per_hour": round(low_per_day / 24, 2),
+        "income_per_day": {
+            "low": round(per_order * low_per_day, 0),
+            "high": round(per_order * high_per_day, 0) if high_per_day is not None else None},
+        "max_income_per_day": round(per_order * low_per_day, 0),
+        "freshness": _freshness(last["taken_at"]),
     })
     return result
+
+
+def _freshness(last_taken_at):
+    """Nhãn freshness theo tuổi snapshot cuối (định nghĩa của tool)."""
+    age_h = (time.time() - last_taken_at) / 3600.0
+    return "stale" if age_h > 24 else "deferred" if age_h > 6 else "ok"
 
 
 def grid_rows(videos, baseline=None):
@@ -201,7 +319,7 @@ def grid_rows(videos, baseline=None):
         st = standout(v, med)
         vel = velocity(v)
         rows.append({
-            "Video URL": f"https://www.tiktok.com/@{v.get('author', {}).get('username','')}/video/{v.get('videoId','')}",
+            "Video URL": _video_url(v),
             "Caption": v.get("caption", ""),
             "Author": v.get("author", {}).get("username", ""),
             "Upload date": v.get("createdAtIso", ""),
@@ -219,52 +337,85 @@ def grid_rows(videos, baseline=None):
             "Products": ",".join(p.get("productId", "") for p in v.get("products", [])),
             "Product URLs": ",".join(p.get("url", "") for p in v.get("products", [])),
             "Sound": v.get("music", {}).get("title", ""),
-            "Rising": "",
+            "Rising": rising(v, med)["status"] == "rising",
             "Unusual": ",".join(unusual(v, med)),
         })
     return rows
 
 
 def product_table(videos):
+    """Bảng sản phẩm: gom theo group_videos_by_product (1 video = 1 sản phẩm,
+    xem docstring của hàm đó). Thêm cột "Newest video URL" = URL video mới
+    nhất của sản phẩm."""
     grouped = group_videos_by_product(videos)
     rows = []
     for pid, vs in grouped.items():
         views = [v.get("stats", {}).get("views", 0) or 0 for v in vs]
         created = [v.get("createdAt") or 0 for v in vs if v.get("createdAt")]
+        newest = max(vs, key=lambda v: v.get("createdAt") or 0)
+        product_url = ""
+        for v in vs:
+            for p in v.get("products") or []:
+                if p.get("productId") == pid:
+                    product_url = p.get("url", "")
+                    break
+            if product_url:
+                break
         rows.append({
             "Product": pid,
-            "Product URL": (vs[0].get("products") or [{}])[0].get("url", ""),
+            "Product URL": product_url,
             "Videos": len(vs),
             "Total views": sum(views),
             "Median views": median(views),
             "First upload": datetime.fromtimestamp(min(created) / 1000, tz=timezone.utc).isoformat() if created else "",
             "Last upload": datetime.fromtimestamp(max(created) / 1000, tz=timezone.utc).isoformat() if created else "",
-            "Video URLs": ",".join(
-                f"https://www.tiktok.com/@{v.get('author', {}).get('username','')}/video/{v.get('videoId','')}" for v in vs),
+            "Newest video URL": _video_url(newest),
+            "Video URLs": ",".join(_video_url(v) for v in vs),
         })
     rows.sort(key=lambda r: (-r["Videos"], -r["Total views"]))
     return rows
 
 
 def sort_videos(videos, key="views", reverse=True):
-    key_map = {
-        "upload date": lambda v: v.get("createdAt") or 0,
-        "duration": lambda v: v.get("duration") or 0,
-        "views": lambda v: v.get("stats", {}).get("views", 0) or 0,
-        "likes": lambda v: v.get("stats", {}).get("likes", 0) or 0,
-        "comments": lambda v: v.get("stats", {}).get("comments", 0) or 0,
-        "shares": lambda v: v.get("stats", {}).get("shares", 0) or 0,
-        "saves": lambda v: v.get("stats", {}).get("saves", 0) or 0,
-        "velocity": lambda v: velocity(v)["value"],
-        "standout": lambda v: (standout(v, median([x.get("stats", {}).get("views", 0) or 0 for x in videos])) or {}).get("stars", 0),
-    }
-    fn = key_map.get(key, key_map["views"])
-    return sorted(videos or [], key=fn, reverse=reverse)
+    """Sort video: giá trị thiếu (None) xếp CUỐI (cả asc lẫn desc); hòa nhau
+    thì giữ thứ tự gốc (sort ổn định = tie-break theo index gốc).
+
+    Khớp quy tắc sortRows của tpt-grid-analytics.js (thiếu giá trị xếp cuối,
+    hòa xếp theo index). Median baseline cho key standout chỉ tính 1 lần.
+    """
+    videos = list(videos or [])
+    baseline_med = median([v.get("stats", {}).get("views", 0) or 0
+                           for v in videos])
+    stat_key = {"views": "views", "likes": "likes", "comments": "comments",
+                "shares": "shares", "saves": "saves"}.get(key, "views")
+
+    def _val(v):
+        s = v.get("stats", {}) or {}
+        if key == "upload date":
+            return v.get("createdAt")
+        if key == "duration":
+            return v.get("duration")
+        if key == "velocity":
+            return velocity(v)["value"]
+        if key == "standout":
+            st = standout(v, baseline_med)
+            return st["stars"] if st else 0
+        return s.get(stat_key)
+
+    present = [(i, v) for i, v in enumerate(videos) if _val(v) is not None]
+    missing = [(i, v) for i, v in enumerate(videos) if _val(v) is None]
+    # list.sort ổn định: hòa nhau giữ nguyên thứ tự index gốc.
+    present.sort(key=lambda iv: _val(iv[1]), reverse=reverse)
+    return [v for _, v in present + missing]
 
 
 def filter_videos(videos, shop_only=False, ads=None, rising_only=False,
                   caption_contains="", date_from=None, date_to=None,
-                  hashtag=""):
+                  hashtag="", recent_by_id=None):
+    """Lọc video. rising_only dựa trên rising() (3 căn cứ recent/peers/
+    baseline) — KHÔNG dùng standout() (video standout chưa chắc rising và
+    ngược lại). recent_by_id: dict videoId -> recent_velocity(...) để xét
+    căn cứ recent; không có thì chỉ xét căn cứ baseline."""
     out = []
     med = median([v.get("stats", {}).get("views", 0) or 0 for v in videos or []])
     for v in videos or []:
@@ -274,8 +425,10 @@ def filter_videos(videos, shop_only=False, ads=None, rising_only=False,
             continue
         if ads == "organic" and v.get("ad"):
             continue
-        if rising_only and not standout(v, med):
-            continue
+        if rising_only:
+            recent = (recent_by_id or {}).get(v.get("videoId"))
+            if rising(v, med, recent=recent)["status"] != "rising":
+                continue
         if caption_contains and caption_contains.lower() not in (v.get("caption") or "").lower():
             continue
         if hashtag and hashtag.lower() not in [h.lower() for h in v.get("hashtags", [])]:

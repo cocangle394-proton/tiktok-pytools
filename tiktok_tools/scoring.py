@@ -2,7 +2,9 @@
 
 - Baseline = MEDIAN views (không dùng mean — mean bị video viral kéo lệch).
 - Velocity = views/giờ (video <48h) hoặc views/ngày (video cũ).
-- Recent velocity = tăng view giữa 2 lần snapshot cùng 1 video (tracking local).
+- Recent velocity = tăng view giữa 2 lần snapshot cùng 1 video (tracking local),
+  khớp TPTMetrics.recentVelocity: cần snapshot cách nhau >= 1h, trả None khi
+  view giảm hoặc không có snapshot nào cách đủ xa.
 - ER = (like+comment+share+save)/views*100, hiển thị per 100 views;
   kèm Like%/Comment%/Share%/Save% riêng.
 - Standout 3 cấp theo hằng số [2, 5, 10].
@@ -62,17 +64,38 @@ def velocity(video, now_ms=None):
 
 
 def recent_velocity(snapshots):
-    """Tăng view giữa 2 snapshot gần nhất của cùng 1 video."""
-    snaps = sorted([s for s in snapshots or []
-                    if s.get("views") is not None], key=lambda x: x.get("taken_at", 0))
+    """Tăng view giữa 2 snapshot của cùng 1 video (khớp TPTMetrics.recentVelocity).
+
+    Lấy snapshot mới nhất, đi ngược tìm snapshot đầu tiên cách >= 1 giờ
+    (3600 s — ``taken_at`` của tool tính bằng giây). Trả None khi:
+    - < 2 snapshot hợp lệ (cần ``views > 0`` và ``taken_at`` là số), hoặc
+    - không có snapshot nào cách snapshot mới nhất >= 1h, hoặc
+    - view GIẢM (không tính velocity âm).
+    Còn lại trả {"value": views/giờ, "unit", "status": "ok",
+    "delta_views", "hours", "from", "to"}.
+    """
+    snaps = sorted(
+        [s for s in snapshots or []
+         if isinstance(s.get("views"), (int, float)) and s.get("views") > 0
+         and isinstance(s.get("taken_at"), (int, float))],
+        key=lambda x: x.get("taken_at", 0))
     if len(snaps) < 2:
-        return {"value": 0.0, "unit": "views/hour", "status": "insufficient",
-                "note": "Cần ít nhất 2 snapshot."}
-    a, b = snaps[-2], snaps[-1]
-    dt_h = max((b["taken_at"] - a["taken_at"]) / 3600.0, 1e-6)
-    dv = b["views"] - a["views"]
+        return None
+    latest = snaps[-1]
+    earlier = None
+    for s in reversed(snaps[:-1]):
+        if latest["taken_at"] - s["taken_at"] >= 3600:
+            earlier = s
+            break
+    if earlier is None:
+        return None
+    dv = latest["views"] - earlier["views"]
+    if dv < 0:
+        return None
+    dt_h = (latest["taken_at"] - earlier["taken_at"]) / 3600.0
     return {"value": round(dv / dt_h, 1), "unit": "views/hour",
-            "status": "ok", "delta_views": dv, "hours": round(dt_h, 2)}
+            "status": "ok", "delta_views": dv, "hours": round(dt_h, 2),
+            "from": earlier["taken_at"], "to": latest["taken_at"]}
 
 
 def standout(video, baseline_median):

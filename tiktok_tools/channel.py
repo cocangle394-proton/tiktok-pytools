@@ -125,3 +125,166 @@ def golden_hours(videos):
         })
     rows.sort(key=lambda r: (-r["median_views"], -r["video_count"]))
     return rows
+
+
+# ---------------------------------------------------------------- heatmap
+# Mức level 0-4 là CỦA TOOL NÀY (extension tính level ở server, không công
+# bố công thức — báo cáo C A5). Quy ước: ô không có video -> level 0;
+# ô có video so median ô với median chung: >=2x -> 4, >=1.25x -> 3,
+# >=0.75x -> 2, còn lại -> 1. Múi giờ: UTC (extension dùng múi giờ trình
+# duyệt; tool local dùng UTC, ghi rõ trong report).
+HEATMAP_LEVELS = [0, 1, 2, 3, 4]
+
+
+def _level_for(cell_median, overall_median, count):
+    if not count:
+        return 0
+    if not overall_median:
+        return 1
+    ratio = cell_median / overall_median
+    if ratio >= 2:
+        return 4
+    if ratio >= 1.25:
+        return 3
+    if ratio >= 0.75:
+        return 2
+    return 1
+
+
+def heatmap_7x8(videos):
+    """Ma trận 7 ngày x 8 khung 3h, level 0-4 theo median views từng ô.
+
+    Trả về {"cells": [[{weekday, slot_3h, hour_range, median_views,
+    video_count, level} x 8] x 7], "overall_median": float,
+    "note": ...}. Hàng 0 = Thứ 2 .. hàng 6 = Chủ nhật; cột 0 = 00-03h.
+    """
+    groups = defaultdict(list)
+    for v in videos or []:
+        ts = v.get("createdAt")
+        if not ts:
+            continue
+        dt = datetime.fromtimestamp(ts / 1000, tz=timezone.utc)
+        groups[(dt.weekday(), dt.hour // 3)].append(
+            v.get("stats", {}).get("views", 0) or 0)
+    all_views = [x for vals in groups.values() for x in vals]
+    overall = median(all_views)
+    cells = []
+    for wd in range(7):
+        row = []
+        for slot in range(8):
+            vals = groups.get((wd, slot), [])
+            med = median(vals) if vals else 0.0
+            row.append({
+                "weekday": wd, "slot_3h": slot,
+                "hour_range": f"{slot*3:02d}:00-{(slot*3+3)%24:02d}:00",
+                "median_views": med, "video_count": len(vals),
+                "level": _level_for(med, overall, len(vals)),
+            })
+        cells.append(row)
+    return {
+        "cells": cells,
+        "overall_median": overall,
+        "note": ("Level 0-4 là của tool này (ô trống = 0; >=2x median chung = 4; "
+                 ">=1.25x = 3; >=0.75x = 2; còn lại = 1). Múi giờ UTC."),
+    }
+
+
+def golden_top3(videos):
+    """3 khung giờ vàng tốt nhất (theo median views), kèm nhãn strength.
+
+    Quy ước CỦA TOOL: slot xếp đầu = "strong", 2 slot sau = "good"
+    (extension cũng dùng 2 nhãn này cho top 3, nhưng điểm do server tính).
+    """
+    rows = golden_hours(videos)[:3]
+    out = []
+    for i, r in enumerate(rows):
+        out.append({**r, "strength": "strong" if i == 0 else "good"})
+    return out
+
+
+# ---------------------------------------------------------------- KOC finder
+# Tier theo số followers — ngưỡng CỦA TOOL NÀY, trùng với tier của
+# extension theo báo cáo C A3 (below <1K / nano >=1K / micro >=10K /
+# mid >=100K / macro >=1M). Điểm KOC/health thì tính bằng công thức
+# của tool (channel.py), không phải điểm server của extension.
+KOC_TIERS = [
+    (1000000, "macro"),
+    (100000, "mid"),
+    (10000, "micro"),
+    (1000, "nano"),
+]
+
+
+def koc_tier(followers):
+    """Tier KOC theo followers: below <1K, nano >=1K, micro >=10K,
+    mid >=100K, macro >=1M."""
+    try:
+        n = int(followers or 0)
+    except (TypeError, ValueError):
+        n = 0
+    for threshold, tier in KOC_TIERS:
+        if n >= threshold:
+            return tier
+    return "below"
+
+
+KOC_FINDER_COLUMNS = [
+    "username", "followers", "tier", "video_count", "typical_views",
+    "median_views", "total_views", "er", "koc", "health",
+    "golden_hour", "shop_video_count",
+]
+
+
+def koc_finder_rows(channels):
+    """Mỗi kênh -> 1 row 12 cột CSV (KOC finder, dữ liệu đã load local).
+
+    channels: list dict {username, followers, videos}.
+    er = median engagement (%); koc = điểm KOC của tool (/100);
+    health = overall weak/fair/good của tool; golden_hour = khung giờ
+    vàng tốt nhất dạng "T3 18:00-21:00" (rỗng nếu không có video).
+    """
+    rows = []
+    for ch in channels or []:
+        videos = list(ch.get("videos") or [])
+        followers = ch.get("followers") or 0
+        st = channel_stats(videos, followers)
+        koc = koc_score(videos, followers)
+        hl = health(videos, followers)
+        gold = golden_hours(videos)
+        if gold:
+            g = gold[0]
+            # weekday 0=Thứ 2 .. 5=Thứ 7, 6=Chủ nhật.
+            golden = (f"T{g['weekday'] + 2} {g['hour_range']}"
+                      if g["weekday"] < 6 else f"CN {g['hour_range']}")
+        else:
+            golden = ""
+        total_views = sum(_views(videos))
+        rows.append({
+            "username": ch.get("username", ""),
+            "followers": followers,
+            "tier": koc_tier(followers),
+            "video_count": len(videos),
+            "typical_views": st["typical_views"],
+            "median_views": st["typical_views"],
+            "total_views": total_views,
+            "er": st["median_engagement"],
+            "koc": koc["total"],
+            "health": hl["overall"],
+            "golden_hour": golden,
+            "shop_video_count": sum(1 for v in videos if v.get("shop")),
+        })
+    return rows
+
+
+def koc_finder_csv(channels, path):
+    """Ghi koc_finder_rows ra CSV 12 cột. Trả về path."""
+    import csv
+
+    rows = koc_finder_rows(channels)
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=KOC_FINDER_COLUMNS)
+        w.writeheader()
+        for r in rows:
+            w.writerow(r)
+    return path
+

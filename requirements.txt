@@ -1,4 +1,5 @@
 requests>=2.31.0
-# Tùy chọn, chỉ cho lệnh `fetch` (Playwright thay cho lưu HTML tay):
-# pip install playwright && python -m playwright install chromium
-playwright>=1.49
+# Tùy chọn (bỏ comment khi cần, xem README mục Cài đặt):
+# playwright>=1.49   # lệnh fetch / comments-collect / sound-count
+# Pillow>=10.0       # lệnh share-card
+# qrcode>=7.0        # QR trên share-card

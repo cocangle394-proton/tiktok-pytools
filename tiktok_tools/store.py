@@ -2,6 +2,13 @@
 
 Bảng: videos, products, channels, snapshots, comments, playlists,
 playlist_items, watchlists, settings (cài đặt tách riêng).
+Mới (nhóm D): provider_state (cooldown provider), resolve_cache (cache
+resolve URL: TTL 30s chung, 60s cho TikWM — quy tắc của tool, theo cache
+60s/30s của extension), bookmarks + notes (thư viện, cap 300 item).
+Snapshot merge theo cửa sổ — quy tắc của tool: video 6h, channel 1h,
+product 30p; snapshot mới trong cửa sổ (so với snapshot gần nhất còn
+"mới" theo giờ wall-clock) thì cập nhật dòng cũ thay vì thêm dòng mới;
+snapshot backfill (taken_at cũ) giữ nguyên. Cap 365 snapshot/item.
 Dedup video theo video_id. Playlist cap 5000 item, dedup theo platform:videoId.
 Library item: title cắt 200 ký tự, caption 4000, hashtag tối đa 30.
 """
@@ -15,6 +22,14 @@ PLAYLIST_CAP = 5000
 TITLE_LIMIT = 200
 CAPTION_LIMIT = 4000
 HASHTAG_LIMIT = 30
+BOOKMARK_CAP = 300
+BOOKMARK_ITEM_MAX_BYTES = 51200  # mỗi item JSON <= 51200 byte (như extension)
+SNAPSHOT_CAP_PER_ITEM = 365
+# Cửa sổ merge snapshot (giây) — quy tắc của tool.
+SNAPSHOT_MERGE_WINDOWS = {"video": 6 * 3600, "channel": 3600, "product": 1800}
+# TTL resolve cache (giây) — quy tắc của tool (extension: TikWM 60s, resolve 30s).
+RESOLVE_CACHE_TTL = 30
+TIKWM_CACHE_TTL = 60
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS videos (
@@ -50,6 +65,15 @@ CREATE TABLE IF NOT EXISTS watchlists (
   label TEXT, added_at INTEGER, payload_json TEXT);
 CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS provider_state (
+  provider TEXT PRIMARY KEY, blocked_until INTEGER, last_error TEXT);
+CREATE TABLE IF NOT EXISTS resolve_cache (
+  url TEXT PRIMARY KEY, resolved_url TEXT, fetched_at INTEGER);
+CREATE TABLE IF NOT EXISTS bookmarks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, url TEXT,
+  kind TEXT, created_at INTEGER);
+CREATE TABLE IF NOT EXISTS notes (
+  bookmark_id INTEGER PRIMARY KEY, note TEXT, updated_at INTEGER);
 """
 
 
@@ -152,22 +176,210 @@ class Store:
             (author_id, username, name, followers, 0, 0, 0, int(time.time())))
         self.conn.commit()
 
-    # -- snapshots --
+    # -- snapshots (merge theo cửa sổ + cap 365/item) --
     def add_snapshot(self, kind, ref_id, views=None, sold=None,
-                     followers=None, payload=None, taken_at=None):
+                     followers=None, payload=None, taken_at=None, merge=None):
+        """Thêm snapshot; merge vào dòng gần nhất nếu còn trong cửa sổ.
+
+        Cửa sổ merge (quy tắc của tool): video 6h, channel 1h, product 30p,
+        kind khác: không merge. Merge chỉ áp dụng khi snapshot gần nhất
+        còn "mới" so với giờ wall-clock hiện tại (now - taken_at <= cửa sổ)
+        và snapshot mới không cũ hơn nó — snapshot backfill với taken_at
+        cũ được giữ nguyên thành dòng riêng (để dữ liệu lịch sử không bị
+        ghi đè). merge=True ép merge theo cửa sổ (chỉ xét taken_at),
+        merge=False luôn thêm dòng mới.
+        Sau khi thêm, cắt còn tối đa 365 snapshot/item (xóa cũ nhất).
+        Trả về id của dòng (mới hoặc vừa merge).
+        """
         taken_at = taken_at if taken_at is not None else int(time.time())
+        window = SNAPSHOT_MERGE_WINDOWS.get(kind)
+        if window and merge is not False:
+            row = self.conn.execute(
+                "SELECT * FROM snapshots WHERE kind=? AND ref_id=? "
+                "ORDER BY taken_at DESC, id DESC LIMIT 1",
+                (kind, ref_id)).fetchone()
+            if row:
+                last_at = row["taken_at"]
+                if merge is True:
+                    do_merge = 0 <= taken_at - last_at <= window
+                else:
+                    do_merge = (0 <= taken_at - last_at <= window
+                                and int(time.time()) - last_at <= window)
+                if do_merge:
+                    self.conn.execute(
+                        "UPDATE snapshots SET views=?, sold=?, followers=?, "
+                        "taken_at=?, payload_json=? WHERE id=?",
+                        (views, sold, followers, taken_at,
+                         json.dumps(payload or {}, ensure_ascii=False), row["id"]))
+                    self.conn.commit()
+                    return row["id"]
         cur = self.conn.execute(
             "INSERT INTO snapshots VALUES (NULL,?,?,?,?,?,?,?)",
             (kind, ref_id, views, sold, followers, taken_at,
              json.dumps(payload or {}, ensure_ascii=False)))
+        new_id = cur.lastrowid
+        count = self.conn.execute(
+            "SELECT COUNT(*) c FROM snapshots WHERE kind=? AND ref_id=?",
+            (kind, ref_id)).fetchone()["c"]
+        excess = count - SNAPSHOT_CAP_PER_ITEM
+        if excess > 0:
+            self.conn.execute(
+                "DELETE FROM snapshots WHERE id IN ("
+                " SELECT id FROM snapshots WHERE kind=? AND ref_id=? "
+                " ORDER BY taken_at ASC, id ASC LIMIT ?)",
+                (kind, ref_id, excess))
         self.conn.commit()
-        return cur.lastrowid
+        return new_id
 
     def snapshots_for(self, kind, ref_id):
         rows = self.conn.execute(
             "SELECT * FROM snapshots WHERE kind=? AND ref_id=? ORDER BY taken_at",
             (kind, ref_id)).fetchall()
         return [dict(r) for r in rows]
+
+    # -- provider_state (cooldown provider, persist qua các lần chạy) --
+    def set_provider_state(self, provider, blocked_until=None, last_error=""):
+        self.conn.execute(
+            "INSERT INTO provider_state VALUES (?,?,?) "
+            "ON CONFLICT(provider) DO UPDATE SET blocked_until=excluded.blocked_until, "
+            "last_error=excluded.last_error",
+            (provider, blocked_until, last_error or ""))
+        self.conn.commit()
+
+    def get_provider_state(self, provider):
+        row = self.conn.execute(
+            "SELECT * FROM provider_state WHERE provider=?", (provider,)).fetchone()
+        return dict(row) if row else None
+
+    def is_provider_blocked(self, provider, now=None):
+        """True nếu provider đang trong thời gian blocked_until."""
+        st = self.get_provider_state(provider)
+        if not st or not st.get("blocked_until"):
+            return False
+        return (now if now is not None else int(time.time())) < st["blocked_until"]
+
+    # -- resolve_cache (TTL: 30s chung, 60s cho TikWM — quy tắc của tool) --
+    def set_resolve_cache(self, url, resolved_url, fetched_at=None):
+        self.conn.execute(
+            "INSERT INTO resolve_cache VALUES (?,?,?) "
+            "ON CONFLICT(url) DO UPDATE SET resolved_url=excluded.resolved_url, "
+            "fetched_at=excluded.fetched_at",
+            (url, resolved_url, fetched_at if fetched_at is not None else int(time.time())))
+        self.conn.commit()
+
+    def get_resolve_cache(self, url, ttl=None, provider=None, now=None):
+        """Trả resolved_url nếu entry còn hạn, ngược lại None.
+
+        ttl: giây; mặc định 30s, 60s khi provider='tikwm' (quy tắc của tool).
+        Entry hết hạn không tự xóa ở đây — dùng prune_resolve_cache().
+        """
+        if ttl is None:
+            ttl = TIKWM_CACHE_TTL if provider == "tikwm" else RESOLVE_CACHE_TTL
+        row = self.conn.execute(
+            "SELECT * FROM resolve_cache WHERE url=?", (url,)).fetchone()
+        if not row:
+            return None
+        now = now if now is not None else int(time.time())
+        if now - row["fetched_at"] > ttl:
+            return None
+        return row["resolved_url"]
+
+    def prune_resolve_cache(self, max_ttl=TIKWM_CACHE_TTL, now=None):
+        """Dọn entry resolve_cache cũ hơn max_ttl (mặc định 60s — TTL dài nhất).
+
+        Trả về số entry đã xóa.
+        """
+        now = now if now is not None else int(time.time())
+        cur = self.conn.execute(
+            "DELETE FROM resolve_cache WHERE fetched_at < ?", (now - max_ttl,))
+        self.conn.commit()
+        return cur.rowcount
+
+    # -- bookmarks + notes (thư viện, cap 300 item) --
+    def _bookmark_json_bytes(self, title, url, kind):
+        return len(json.dumps({"title": title, "url": url, "kind": kind},
+                              ensure_ascii=False).encode("utf-8"))
+
+    def add_bookmark(self, title, url, kind="video"):
+        """Thêm bookmark; item JSON > 51200 byte thì cắt title cho vừa.
+
+        Vượt cap 300: xóa bookmark cũ nhất KHÔNG có ghi chú trước (như
+        fit() của extension); nếu mọi bookmark đều có ghi chú thì raise
+        ValueError. Trả về id.
+        """
+        title = (title or "")[:TITLE_LIMIT]
+        while (self._bookmark_json_bytes(title, url, kind) > BOOKMARK_ITEM_MAX_BYTES
+               and len(title) > 1):
+            title = title[:len(title) // 2]
+        count = self.conn.execute("SELECT COUNT(*) c FROM bookmarks").fetchone()["c"]
+        if count >= BOOKMARK_CAP:
+            row = self.conn.execute(
+                "SELECT b.id FROM bookmarks b LEFT JOIN notes n "
+                "ON n.bookmark_id=b.id WHERE n.bookmark_id IS NULL "
+                "ORDER BY b.created_at ASC, b.id ASC LIMIT 1").fetchone()
+            if not row:
+                raise ValueError(f"Bookmark đã đạt cap {BOOKMARK_CAP} item "
+                                 "(mọi item đều có ghi chú, không xóa được)")
+            self.delete_bookmark(row["id"])
+        cur = self.conn.execute(
+            "INSERT INTO bookmarks VALUES (NULL,?,?,?,?)",
+            (title, url, kind, int(time.time())))
+        self.conn.commit()
+        return cur.lastrowid
+
+    def list_bookmarks(self, kind=None, limit=BOOKMARK_CAP):
+        q = "SELECT * FROM bookmarks"
+        args = []
+        if kind:
+            q += " WHERE kind=?"; args.append(kind)
+        q += " ORDER BY created_at DESC, id DESC LIMIT ?"; args.append(limit)
+        return [dict(r) for r in self.conn.execute(q, args).fetchall()]
+
+    def get_bookmark(self, bookmark_id):
+        row = self.conn.execute(
+            "SELECT * FROM bookmarks WHERE id=?", (bookmark_id,)).fetchone()
+        return dict(row) if row else None
+
+    def delete_bookmark(self, bookmark_id):
+        self.conn.execute("DELETE FROM notes WHERE bookmark_id=?", (bookmark_id,))
+        cur = self.conn.execute("DELETE FROM bookmarks WHERE id=?", (bookmark_id,))
+        self.conn.commit()
+        return cur.rowcount
+
+    def count_bookmarks(self):
+        return self.conn.execute("SELECT COUNT(*) c FROM bookmarks").fetchone()["c"]
+
+    def set_note(self, bookmark_id, note, expected_updated_at=None):
+        """Ghi chú cho bookmark; note cắt còn <= 51200 byte.
+
+        expected_updated_at: optimistic concurrency như extension —
+        khác với updated_at hiện tại thì raise ValueError('conflict').
+        Trả về updated_at mới.
+        """
+        if not self.get_bookmark(bookmark_id):
+            raise ValueError(f"Không có bookmark id={bookmark_id}")
+        row = self.conn.execute(
+            "SELECT updated_at FROM notes WHERE bookmark_id=?",
+            (bookmark_id,)).fetchone()
+        if expected_updated_at is not None and row and \
+                row["updated_at"] != expected_updated_at:
+            raise ValueError("conflict: ghi chú đã bị sửa bởi nơi khác, "
+                             "tải lại trước khi ghi")
+        data = (note or "").encode("utf-8")[:BOOKMARK_ITEM_MAX_BYTES]
+        note = data.decode("utf-8", "ignore")
+        now = int(time.time())
+        self.conn.execute(
+            "INSERT INTO notes VALUES (?,?,?) "
+            "ON CONFLICT(bookmark_id) DO UPDATE SET note=excluded.note, "
+            "updated_at=excluded.updated_at",
+            (bookmark_id, note, now))
+        self.conn.commit()
+        return now
+
+    def get_note(self, bookmark_id):
+        row = self.conn.execute(
+            "SELECT * FROM notes WHERE bookmark_id=?", (bookmark_id,)).fetchone()
+        return dict(row) if row else None
 
     # -- comments --
     def add_comment(self, video_id, author, text, intent, created_at=None):
