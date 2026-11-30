@@ -1,0 +1,4 @@
+requests>=2.31.0
+# Tùy chọn, chỉ cho lệnh `fetch` (Playwright thay cho lưu HTML tay):
+# pip install playwright && python -m playwright install chromium
+playwright>=1.49

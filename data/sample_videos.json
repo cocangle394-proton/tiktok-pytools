@@ -1,0 +1,647 @@
+{
+  "videos": [
+    {
+      "videoId": "7510000000000001",
+      "platform": "tiktok",
+      "caption": "Serum vitamin C này dùng 2 tuần da sáng hẳn, giá chỉ 189k #skincare #serumvitaminc",
+      "duration": 45,
+      "createdAt": 1794993300000,
+      "createdAtIso": "2026-11-18T09:15:00+00:00",
+      "author": {
+        "id": "u_lamdepmoingay",
+        "username": "lamdepmoingay",
+        "name": "Làm Đẹp Mỗi Ngày",
+        "followers": 120000
+      },
+      "stats": {
+        "views": 124000,
+        "likes": 8200,
+        "comments": 340,
+        "shares": 1200,
+        "saves": 2100
+      },
+      "playUrls": [
+        "https://www.tiktok.com/@lamdepmoingay/video/7510000000000001"
+      ],
+      "cover": "",
+      "music": {
+        "id": "m1",
+        "title": "Nhạc nền trending",
+        "author": ""
+      },
+      "subtitles": [],
+      "hashtags": [
+        "skincare",
+        "serumvitaminc"
+      ],
+      "products": [
+        {
+          "type": 33,
+          "productId": "1729000000001",
+          "title": "Serum vitamin C sáng da 30ml",
+          "url": "https://shop.tiktok.com/view/product/1729000000001"
+        }
+      ],
+      "anchors": [
+        {
+          "type": 33,
+          "productId": "1729000000001",
+          "title": "Serum vitamin C sáng da 30ml",
+          "url": "https://shop.tiktok.com/view/product/1729000000001"
+        }
+      ],
+      "shop": true,
+      "ad": false,
+      "pinned": false
+    },
+    {
+      "videoId": "7510000000000002",
+      "platform": "tiktok",
+      "caption": "Kem chống nắng SPF50 nâng tông, không bết dính #kemchongnang",
+      "duration": 38,
+      "createdAt": 1795116600000,
+      "createdAtIso": "2026-11-19T19:30:00+00:00",
+      "author": {
+        "id": "u_lamdepmoingay",
+        "username": "lamdepmoingay",
+        "name": "Làm Đẹp Mỗi Ngày",
+        "followers": 120000
+      },
+      "stats": {
+        "views": 281000,
+        "likes": 19400,
+        "comments": 820,
+        "shares": 3400,
+        "saves": 5600
+      },
+      "playUrls": [
+        "https://www.tiktok.com/@lamdepmoingay/video/7510000000000002"
+      ],
+      "cover": "",
+      "music": {
+        "id": "m1",
+        "title": "Nhạc nền trending",
+        "author": ""
+      },
+      "subtitles": [],
+      "hashtags": [
+        "kemchongnang",
+        "skincare"
+      ],
+      "products": [
+        {
+          "type": 33,
+          "productId": "1729000000002",
+          "title": "Kem chống nắng nâng tông SPF50",
+          "url": "https://shop.tiktok.com/view/product/1729000000002"
+        }
+      ],
+      "anchors": [
+        {
+          "type": 33,
+          "productId": "1729000000002",
+          "title": "Kem chống nắng nâng tông SPF50",
+          "url": "https://shop.tiktok.com/view/product/1729000000002"
+        }
+      ],
+      "shop": true,
+      "ad": false,
+      "pinned": false
+    },
+    {
+      "videoId": "7510000000000003",
+      "platform": "tiktok",
+      "caption": "Trà thảo mộc uống thay nước ngọt, nhẹ bụng #trathaomoc",
+      "duration": 52,
+      "createdAt": 1795176000000,
+      "createdAtIso": "2026-11-20T12:00:00+00:00",
+      "author": {
+        "id": "u_reviewchuan",
+        "username": "reviewchuan",
+        "name": "Review Chuẩn",
+        "followers": 45000
+      },
+      "stats": {
+        "views": 86000,
+        "likes": 4100,
+        "comments": 210,
+        "shares": 480,
+        "saves": 900
+      },
+      "playUrls": [
+        "https://www.tiktok.com/@reviewchuan/video/7510000000000003"
+      ],
+      "cover": "",
+      "music": {
+        "id": "m1",
+        "title": "Nhạc nền trending",
+        "author": ""
+      },
+      "subtitles": [],
+      "hashtags": [
+        "trathaomoc",
+        "healthy"
+      ],
+      "products": [
+        {
+          "type": 33,
+          "productId": "1729000000003",
+          "title": "Trà thảo mộc thanh lọc",
+          "url": "https://shop.tiktok.com/view/product/1729000000003"
+        }
+      ],
+      "anchors": [
+        {
+          "type": 33,
+          "productId": "1729000000003",
+          "title": "Trà thảo mộc thanh lọc",
+          "url": "https://shop.tiktok.com/view/product/1729000000003"
+        }
+      ],
+      "shop": true,
+      "ad": false,
+      "pinned": false
+    },
+    {
+      "videoId": "7510000000000004",
+      "platform": "tiktok",
+      "caption": "Váy babydoll mặc đi chơi Tết xinh lắm #vaybabydoll #tet",
+      "duration": 30,
+      "createdAt": 1795248000000,
+      "createdAtIso": "2026-11-21T08:00:00+00:00",
+      "author": {
+        "id": "u_reviewchuan",
+        "username": "reviewchuan",
+        "name": "Review Chuẩn",
+        "followers": 45000
+      },
+      "stats": {
+        "views": 53000,
+        "likes": 3200,
+        "comments": 150,
+        "shares": 300,
+        "saves": 700
+      },
+      "playUrls": [
+        "https://www.tiktok.com/@reviewchuan/video/7510000000000004"
+      ],
+      "cover": "",
+      "music": {
+        "id": "m1",
+        "title": "Nhạc nền trending",
+        "author": ""
+      },
+      "subtitles": [],
+      "hashtags": [
+        "vaybabydoll",
+        "tet"
+      ],
+      "products": [
+        {
+          "type": 33,
+          "productId": "1729000000004",
+          "title": "Váy babydoll tay bồng",
+          "url": "https://shop.tiktok.com/view/product/1729000000004"
+        }
+      ],
+      "anchors": [
+        {
+          "type": 33,
+          "productId": "1729000000004",
+          "title": "Váy babydoll tay bồng",
+          "url": "https://shop.tiktok.com/view/product/1729000000004"
+        }
+      ],
+      "shop": true,
+      "ad": false,
+      "pinned": false
+    },
+    {
+      "videoId": "7510000000000005",
+      "platform": "tiktok",
+      "caption": "Nồi chiên không dầu 6L chiên gà giòn rụm không cần dầu #noichienkhongdau",
+      "duration": 60,
+      "createdAt": 1794941100000,
+      "createdAtIso": "2026-11-17T18:45:00+00:00",
+      "author": {
+        "id": "u_meovatgiadinh",
+        "username": "meovatgiadinh",
+        "name": "Mẹo Vặt Gia Đình",
+        "followers": 80000
+      },
+      "stats": {
+        "views": 31000,
+        "likes": 1800,
+        "comments": 95,
+        "shares": 210,
+        "saves": 400
+      },
+      "playUrls": [
+        "https://www.tiktok.com/@meovatgiadinh/video/7510000000000005"
+      ],
+      "cover": "",
+      "music": {
+        "id": "m1",
+        "title": "Nhạc nền trending",
+        "author": ""
+      },
+      "subtitles": [],
+      "hashtags": [
+        "noichienkhongdau",
+        "giadung"
+      ],
+      "products": [
+        {
+          "type": 33,
+          "productId": "1729000000005",
+          "title": "Nồi chiên không dầu 6L",
+          "url": "https://shop.tiktok.com/view/product/1729000000005"
+        }
+      ],
+      "anchors": [
+        {
+          "type": 33,
+          "productId": "1729000000005",
+          "title": "Nồi chiên không dầu 6L",
+          "url": "https://shop.tiktok.com/view/product/1729000000005"
+        }
+      ],
+      "shop": true,
+      "ad": false,
+      "pinned": false
+    },
+    {
+      "videoId": "7510000000000006",
+      "platform": "tiktok",
+      "caption": "Bỉm quần L thấm hút tốt, bé ngủ xuyên đêm #bimquan",
+      "duration": 40,
+      "createdAt": 1795381200000,
+      "createdAtIso": "2026-11-22T21:00:00+00:00",
+      "author": {
+        "id": "u_meovatgiadinh",
+        "username": "meovatgiadinh",
+        "name": "Mẹo Vặt Gia Đình",
+        "followers": 80000
+      },
+      "stats": {
+        "views": 198000,
+        "likes": 12300,
+        "comments": 540,
+        "shares": 1900,
+        "saves": 3200
+      },
+      "playUrls": [
+        "https://www.tiktok.com/@meovatgiadinh/video/7510000000000006"
+      ],
+      "cover": "",
+      "music": {
+        "id": "m1",
+        "title": "Nhạc nền trending",
+        "author": ""
+      },
+      "subtitles": [],
+      "hashtags": [
+        "bimquan",
+        "mevabe"
+      ],
+      "products": [
+        {
+          "type": 33,
+          "productId": "1729000000006",
+          "title": "Bỉm quần L cho bé",
+          "url": "https://shop.tiktok.com/view/product/1729000000006"
+        }
+      ],
+      "anchors": [
+        {
+          "type": 33,
+          "productId": "1729000000006",
+          "title": "Bỉm quần L cho bé",
+          "url": "https://shop.tiktok.com/view/product/1729000000006"
+        }
+      ],
+      "shop": true,
+      "ad": false,
+      "pinned": false
+    },
+    {
+      "videoId": "7510000000000007",
+      "platform": "tiktok",
+      "caption": "Serum vitamin C: da dầu dùng được không? Trả lời comment #skincare",
+      "duration": 42,
+      "createdAt": 1795429800000,
+      "createdAtIso": "2026-11-23T10:30:00+00:00",
+      "author": {
+        "id": "u_lamdepmoingay",
+        "username": "lamdepmoingay",
+        "name": "Làm Đẹp Mỗi Ngày",
+        "followers": 120000
+      },
+      "stats": {
+        "views": 45000,
+        "likes": 2900,
+        "comments": 410,
+        "shares": 350,
+        "saves": 800
+      },
+      "playUrls": [
+        "https://www.tiktok.com/@lamdepmoingay/video/7510000000000007"
+      ],
+      "cover": "",
+      "music": {
+        "id": "m1",
+        "title": "Nhạc nền trending",
+        "author": ""
+      },
+      "subtitles": [],
+      "hashtags": [
+        "skincare"
+      ],
+      "products": [
+        {
+          "type": 33,
+          "productId": "1729000000001",
+          "title": "Serum vitamin C sáng da 30ml",
+          "url": "https://shop.tiktok.com/view/product/1729000000001"
+        }
+      ],
+      "anchors": [
+        {
+          "type": 33,
+          "productId": "1729000000001",
+          "title": "Serum vitamin C sáng da 30ml",
+          "url": "https://shop.tiktok.com/view/product/1729000000001"
+        }
+      ],
+      "shop": true,
+      "ad": false,
+      "pinned": false
+    },
+    {
+      "videoId": "7510000000000008",
+      "platform": "tiktok",
+      "caption": "Test kem chống nắng dưới nắng gắt 2 tiếng #kemchongnang",
+      "duration": 35,
+      "createdAt": 1795504500000,
+      "createdAtIso": "2026-11-24T07:15:00+00:00",
+      "author": {
+        "id": "u_reviewchuan",
+        "username": "reviewchuan",
+        "name": "Review Chuẩn",
+        "followers": 45000
+      },
+      "stats": {
+        "views": 95000,
+        "likes": 6100,
+        "comments": 280,
+        "shares": 900,
+        "saves": 1500
+      },
+      "playUrls": [
+        "https://www.tiktok.com/@reviewchuan/video/7510000000000008"
+      ],
+      "cover": "",
+      "music": {
+        "id": "m1",
+        "title": "Nhạc nền trending",
+        "author": ""
+      },
+      "subtitles": [],
+      "hashtags": [
+        "kemchongnang"
+      ],
+      "products": [
+        {
+          "type": 33,
+          "productId": "1729000000002",
+          "title": "Kem chống nắng nâng tông SPF50",
+          "url": "https://shop.tiktok.com/view/product/1729000000002"
+        }
+      ],
+      "anchors": [
+        {
+          "type": 33,
+          "productId": "1729000000002",
+          "title": "Kem chống nắng nâng tông SPF50",
+          "url": "https://shop.tiktok.com/view/product/1729000000002"
+        }
+      ],
+      "shop": true,
+      "ad": false,
+      "pinned": false
+    },
+    {
+      "videoId": "7510000000000009",
+      "platform": "tiktok",
+      "caption": "Trà thảo mộc có thật sự thanh lọc không? #trathaomoc",
+      "duration": 48,
+      "createdAt": 1795611600000,
+      "createdAtIso": "2026-11-25T13:00:00+00:00",
+      "author": {
+        "id": "u_lamdepmoingay",
+        "username": "lamdepmoingay",
+        "name": "Làm Đẹp Mỗi Ngày",
+        "followers": 120000
+      },
+      "stats": {
+        "views": 12000,
+        "likes": 700,
+        "comments": 60,
+        "shares": 80,
+        "saves": 150
+      },
+      "playUrls": [
+        "https://www.tiktok.com/@lamdepmoingay/video/7510000000000009"
+      ],
+      "cover": "",
+      "music": {
+        "id": "m1",
+        "title": "Nhạc nền trending",
+        "author": ""
+      },
+      "subtitles": [],
+      "hashtags": [
+        "trathaomoc"
+      ],
+      "products": [
+        {
+          "type": 33,
+          "productId": "1729000000003",
+          "title": "Trà thảo mộc thanh lọc",
+          "url": "https://shop.tiktok.com/view/product/1729000000003"
+        }
+      ],
+      "anchors": [
+        {
+          "type": 33,
+          "productId": "1729000000003",
+          "title": "Trà thảo mộc thanh lọc",
+          "url": "https://shop.tiktok.com/view/product/1729000000003"
+        }
+      ],
+      "shop": true,
+      "ad": false,
+      "pinned": false
+    },
+    {
+      "videoId": "7510000000000010",
+      "platform": "tiktok",
+      "caption": "Váy babydoll phối đồ Tết 2027, 3 cách mặc #vaybabydoll #tet",
+      "duration": 33,
+      "createdAt": 1795683600000,
+      "createdAtIso": "2026-11-26T09:00:00+00:00",
+      "author": {
+        "id": "u_meovatgiadinh",
+        "username": "meovatgiadinh",
+        "name": "Mẹo Vặt Gia Đình",
+        "followers": 80000
+      },
+      "stats": {
+        "views": 210000,
+        "likes": 15600,
+        "comments": 720,
+        "shares": 2800,
+        "saves": 4900
+      },
+      "playUrls": [
+        "https://www.tiktok.com/@meovatgiadinh/video/7510000000000010"
+      ],
+      "cover": "",
+      "music": {
+        "id": "m1",
+        "title": "Nhạc nền trending",
+        "author": ""
+      },
+      "subtitles": [],
+      "hashtags": [
+        "vaybabydoll",
+        "tet"
+      ],
+      "products": [
+        {
+          "type": 33,
+          "productId": "1729000000004",
+          "title": "Váy babydoll tay bồng",
+          "url": "https://shop.tiktok.com/view/product/1729000000004"
+        }
+      ],
+      "anchors": [
+        {
+          "type": 33,
+          "productId": "1729000000004",
+          "title": "Váy babydoll tay bồng",
+          "url": "https://shop.tiktok.com/view/product/1729000000004"
+        }
+      ],
+      "shop": true,
+      "ad": false,
+      "pinned": false
+    },
+    {
+      "videoId": "7510000000000011",
+      "platform": "tiktok",
+      "caption": "Nồi chiên không dầu làm bánh được không? #noichienkhongdau",
+      "duration": 55,
+      "createdAt": 1795725000000,
+      "createdAtIso": "2026-11-26T20:30:00+00:00",
+      "author": {
+        "id": "u_lamdepmoingay",
+        "username": "lamdepmoingay",
+        "name": "Làm Đẹp Mỗi Ngày",
+        "followers": 120000
+      },
+      "stats": {
+        "views": 18000,
+        "likes": 900,
+        "comments": 45,
+        "shares": 90,
+        "saves": 200
+      },
+      "playUrls": [
+        "https://www.tiktok.com/@lamdepmoingay/video/7510000000000011"
+      ],
+      "cover": "",
+      "music": {
+        "id": "m1",
+        "title": "Nhạc nền trending",
+        "author": ""
+      },
+      "subtitles": [],
+      "hashtags": [
+        "noichienkhongdau"
+      ],
+      "products": [
+        {
+          "type": 33,
+          "productId": "1729000000005",
+          "title": "Nồi chiên không dầu 6L",
+          "url": "https://shop.tiktok.com/view/product/1729000000005"
+        }
+      ],
+      "anchors": [
+        {
+          "type": 33,
+          "productId": "1729000000005",
+          "title": "Nồi chiên không dầu 6L",
+          "url": "https://shop.tiktok.com/view/product/1729000000005"
+        }
+      ],
+      "shop": true,
+      "ad": false,
+      "pinned": false
+    },
+    {
+      "videoId": "7510000000000012",
+      "platform": "tiktok",
+      "caption": "Bỉm quần L so với bỉm dán, cái nào hơn? #bimquan",
+      "duration": 44,
+      "createdAt": 1795779900000,
+      "createdAtIso": "2026-11-27T11:45:00+00:00",
+      "author": {
+        "id": "u_reviewchuan",
+        "username": "reviewchuan",
+        "name": "Review Chuẩn",
+        "followers": 45000
+      },
+      "stats": {
+        "views": 67000,
+        "likes": 3800,
+        "comments": 190,
+        "shares": 420,
+        "saves": 950
+      },
+      "playUrls": [
+        "https://www.tiktok.com/@reviewchuan/video/7510000000000012"
+      ],
+      "cover": "",
+      "music": {
+        "id": "m1",
+        "title": "Nhạc nền trending",
+        "author": ""
+      },
+      "subtitles": [],
+      "hashtags": [
+        "bimquan"
+      ],
+      "products": [
+        {
+          "type": 33,
+          "productId": "1729000000006",
+          "title": "Bỉm quần L cho bé",
+          "url": "https://shop.tiktok.com/view/product/1729000000006"
+        }
+      ],
+      "anchors": [
+        {
+          "type": 33,
+          "productId": "1729000000006",
+          "title": "Bỉm quần L cho bé",
+          "url": "https://shop.tiktok.com/view/product/1729000000006"
+        }
+      ],
+      "shop": true,
+      "ad": false,
+      "pinned": false
+    }
+  ]
+}

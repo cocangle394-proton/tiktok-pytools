@@ -1,0 +1,64 @@
+{
+  "products": [
+    {
+      "id": "1729000000001",
+      "name": "Serum vitamin C sáng da 30ml",
+      "priceMin": 189000,
+      "priceMax": 189000,
+      "commissionRate": 12,
+      "sold": 12400,
+      "rise": 1800,
+      "shop": "lamdep_official"
+    },
+    {
+      "id": "1729000000002",
+      "name": "Kem chống nắng nâng tông SPF50",
+      "priceMin": 159000,
+      "priceMax": 159000,
+      "commissionRate": 10,
+      "sold": 28100,
+      "rise": 1500,
+      "shop": "lamdep_official"
+    },
+    {
+      "id": "1729000000003",
+      "name": "Trà thảo mộc thanh lọc",
+      "priceMin": 99000,
+      "priceMax": 99000,
+      "commissionRate": 15,
+      "sold": 8600,
+      "rise": 1200,
+      "shop": "thao_moc_vn"
+    },
+    {
+      "id": "1729000000004",
+      "name": "Váy babydoll tay bồng",
+      "priceMin": 229000,
+      "priceMax": 229000,
+      "commissionRate": 8,
+      "sold": 5300,
+      "rise": 900,
+      "shop": "thoi_trang_miu"
+    },
+    {
+      "id": "1729000000005",
+      "name": "Nồi chiên không dầu 6L",
+      "priceMin": 890000,
+      "priceMax": 890000,
+      "commissionRate": 6,
+      "sold": 3100,
+      "rise": 700,
+      "shop": "gia_dung_tien_ich"
+    },
+    {
+      "id": "1729000000006",
+      "name": "Bỉm quần L cho bé",
+      "priceMin": 279000,
+      "priceMax": 279000,
+      "commissionRate": 7,
+      "sold": 19800,
+      "rise": 600,
+      "shop": "me_va_be_99"
+    }
+  ]
+}
