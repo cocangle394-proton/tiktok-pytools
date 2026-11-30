@@ -402,7 +402,20 @@ def cmd_script(args):
 
 def cmd_export(args):
     store = Store(args.db)
-    path = store.export_csv(args.kind, args.out)
+    fmt = getattr(args, "format", "csv")
+    try:
+        if fmt == "xlsx":
+            path = store.export_xlsx(args.kind, args.out)
+        elif fmt == "json":
+            path = store.export_json(args.kind, args.out)
+        elif fmt == "txt":
+            path = store.export_txt(args.kind, args.out)
+        else:
+            path = store.export_csv(args.kind, args.out)
+    except RuntimeError as e:
+        store.close()
+        print(f"Lỗi: {e}")
+        return 2
     store.close()
     print(f"Đã export {args.kind} -> {path}")
     return 0
@@ -480,9 +493,12 @@ def build_parser():
     a.add_argument("--product"); a.add_argument("--comments-file"); a.add_argument("--out")
     a.set_defaults(func=cmd_script)
 
-    a = sub.add_parser("export", help="Export CSV từ SQLite")
+    a = sub.add_parser("export", help="Export CSV/XLSX/JSON/TXT từ SQLite")
     a.add_argument("--db", required=True); a.add_argument("--kind", required=True,
                     choices=["videos", "products", "channels"]); a.add_argument("--out", required=True)
+    a.add_argument("--format", default="csv", choices=["csv", "xlsx", "json", "txt"],
+                   help="định dạng xuất (mặc định csv; xlsx cần openpyxl, "
+                   "xlsx có 2 sheet Analytics + Provenance như extension)")
     a.set_defaults(func=cmd_export)
 
     a = sub.add_parser("top-videos", help="Top video theo sản phẩm (nhiều view nhất)")

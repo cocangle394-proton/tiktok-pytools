@@ -3,3 +3,4 @@ requests>=2.31.0
 # playwright>=1.49   # lệnh fetch / comments-collect / sound-count
 # Pillow>=10.0       # lệnh share-card
 # qrcode>=7.0        # QR trên share-card
+# openpyxl>=3.1      # lệnh export --format xlsx

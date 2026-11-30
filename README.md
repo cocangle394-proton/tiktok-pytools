@@ -107,8 +107,12 @@ python3 -m tiktok_tools.cli script --file data/sample_videos.json \
 python3 -m tiktok_tools.cli download --url "https://www.tiktok.com/@x/video/7510000000000001" \
   --out out/video.mp4 --resolve
 
-# 8. Export CSV từ SQLite
+# 8. Export từ SQLite (csv mặc định; xlsx/json/txt qua --format)
 python3 -m tiktok_tools.cli export --db tiktok.db --kind videos --out out/videos.csv
+python3 -m tiktok_tools.cli export --db tiktok.db --kind videos --out out/videos.xlsx --format xlsx
+# xlsx có 2 sheet như extension: "Analytics" (header + data) và "Provenance"
+# (metadata Field/Value); json là {metadata, records[]}, txt là metadata + TSV.
+# xlsx cần openpyxl: pip install openpyxl
 
 # 9. Batch: quét list kênh, snapshot growth (tối đa 500 kênh/list)
 python3 -m tiktok_tools.cli batch --file data/sample_channels.json \
@@ -325,12 +329,12 @@ Bug report chỉ khi người dùng tự gửi (chưa implement trong v1).
 ## Ngoài phạm vi (chưa làm)
 
 - Live shopping (WebSocket + protobuf), audio EQ/playlist phát nền,
-  feed cleanup, đồng bộ server, XLSX export.
+  feed cleanup, đồng bộ server.
 - Tải song song nhiều kết nối, job persistence/heartbeat, fallback
   browser download.
 - QR thật trên share card khi chưa cài `qrcode` (`pip install qrcode` là chạy).
 - Cleanup / growth / onboarding — không cần trong tool Python. Script studio
-  không dùng AI server. Export chỉ CSV (không XLSX).
+  không dùng AI server.
 
 ## Dữ liệu mẫu
 

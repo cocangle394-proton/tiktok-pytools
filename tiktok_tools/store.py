@@ -85,6 +85,18 @@ def trim_library_item(title="", caption="", hashtags=None):
     }
 
 
+def formula_safe(value):
+    """Chống CSV-injection như extension (formulaSafe): chuỗi mà ký tự
+    không-trắng đầu tiên là một trong = + - @ thì thêm ' ở đầu, để khi mở
+    bằng spreadsheet nó không bị hiểu thành công thức. Số/None giữ nguyên."""
+    if not isinstance(value, str):
+        return value
+    stripped = value.lstrip()
+    if stripped and stripped[0] in "=+-@":
+        return "'" + value
+    return value
+
+
 class Store:
     def __init__(self, path="tiktok.db"):
         self.path = path
@@ -451,9 +463,10 @@ class Store:
             q += " WHERE kind=?"; args.append(kind)
         return [dict(r) for r in self.conn.execute(q, args).fetchall()]
 
-    # -- export CSV --
-    def export_csv(self, kind, path):
-        import csv
+    # -- export (CSV/XLSX/JSON/TXT, cùng 1 bảng — như export của extension) --
+    def export_table(self, kind):
+        """Trả (fields, data, metadata) cho 1 kind — dùng chung cho mọi format.
+        fields/data giữ nguyên như export_csv cũ để CSV không đổi."""
         if kind == "videos":
             rows = self.list_videos(limit=100000)
             fields = ["videoId", "caption", "author_username", "createdAtIso",
@@ -479,8 +492,82 @@ class Store:
             data = [{k: dict(r).get(k) for k in fields} for r in rows]
         else:
             raise ValueError("kind phải là videos/products/channels")
+        metadata = {
+            "platform": "tiktok",
+            "kind": kind,
+            "rows": len(data),
+            "exportedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "source": "tiktok-pytools",
+            "completeness": "partial",
+        }
+        return fields, data, metadata
+
+    def export_csv(self, kind, path):
+        import csv
+        fields, data, _metadata = self.export_table(kind)
         with open(path, "w", newline="", encoding="utf-8") as f:
             w = csv.DictWriter(f, fieldnames=fields)
             w.writeheader()
             w.writerows(data)
+        return path
+
+    def export_xlsx(self, kind, path):
+        """XLSX 2 sheet như extension: sheet 1 "Analytics" (header + data,
+        số giữ dạng số, None thành ô trống, chuỗi qua formula_safe),
+        sheet 2 "Provenance" (2 cột Field/Value chứa metadata)."""
+        try:
+            from openpyxl import Workbook
+            from openpyxl.styles import Font
+        except ImportError:
+            raise RuntimeError(
+                "openpyxl chưa cài — chạy: pip install openpyxl") from None
+        fields, data, metadata = self.export_table(kind)
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "Analytics"
+        bold = Font(bold=True)
+        ws.append(fields)
+        for cell in ws[1]:
+            cell.font = bold
+        for row in data:
+            ws.append([formula_safe(row.get(f)) for f in fields])
+        ws.freeze_panes = "A2"
+        for col in ws.columns:
+            width = max((len(str(c.value)) for c in col if c.value is not None),
+                        default=0)
+            ws.column_dimensions[col[0].column_letter].width = min(
+                max(width + 2, 10), 60)
+        prov = wb.create_sheet("Provenance")
+        prov.append(["Field", "Value"])
+        for cell in prov[1]:
+            cell.font = bold
+        for key, value in metadata.items():
+            prov.append([key, value])
+        prov.column_dimensions["A"].width = 16
+        prov.column_dimensions["B"].width = 60
+        wb.save(path)
+        return path
+
+    def export_json(self, kind, path):
+        """JSON {metadata, records[]} — cùng bảng với CSV/XLSX."""
+        fields, data, metadata = self.export_table(kind)
+        records = [{f: row.get(f) for f in fields} for row in data]
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"metadata": metadata, "records": records},
+                      f, ensure_ascii=False, indent=2)
+        return path
+
+    def export_txt(self, kind, path):
+        """TXT: các dòng metadata 'Field: value', dòng trống, rồi TSV
+        header + rows (chuỗi qua formula_safe như XLSX)."""
+        fields, data, metadata = self.export_table(kind)
+        lines = [f"{key}: {value}" for key, value in metadata.items()]
+        lines.append("")
+        lines.append("\t".join(fields))
+        for row in data:
+            lines.append("\t".join(
+                "" if row.get(f) is None else str(formula_safe(row.get(f)))
+                for f in fields))
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            f.write("\n".join(lines) + "\n")
         return path
